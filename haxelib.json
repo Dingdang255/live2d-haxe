@@ -4,10 +4,10 @@
   "license": "MIT",
   "tags": ["live2d", "cubism", "openfl", "flixel", "heaps", "cpp", "hl", "native", "multi-backend"],
   "description": "Live2D Cubism SDK for Haxe - GPU shader rendering with multi-backend abstraction (cpp + hl, OpenFL/Flixel/Heaps)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "classPath": "src",
   "main": "live2d.CLI",
-  "releasenote": "v1.1.0: New features: cross-backend perf panel (L2DPerfPanel + 3 implementations), VTube Studio model adapter (L2DVTuberModel with subdir scanning), runtime physics tuner (L2DPhysicsTuner with gravity/wind/strength control), mask RT 2x SSAA, demo polish (dynamic statusText Y). No breaking changes.",
+  "releasenote": "v1.2.0: Batch-metadata ABI is now defined once and verified at model load (mismatch throws a field-by-field diff instead of rendering garbage); new L2DLog with a level-gated switch (default: errors only) replacing all 38 bare trace() calls; drag/look follow is frame-rate independent; first headless unit test suite (83 assertions, no GPU/native lib); architecture and backend docs moved to .docs/ with Chinese translations. No breaking changes.",
   "contributors": ["Dingdang255"],
   "dependencies": {
     "hxcpp": "4.2.1"

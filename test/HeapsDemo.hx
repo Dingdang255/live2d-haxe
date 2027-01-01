@@ -28,12 +28,6 @@ import live2d.cubism.ext.L2DVTubeModel.VTuberMotion;
 
 using StringTools;
 import live2d.cubism.heaps.L2DHeapsObject;
-import ModelConstants.HaruModelConstants;
-import ModelConstants.HiyoriModelConstants;
-import ModelConstants.MaoModelConstants;
-import ModelConstants.MarkModelConstants;
-import ModelConstants.NatoriModelConstants;
-import ModelConstants.RiceModelConstants;
 
 /**
  * Heaps Demo for Live2D Cubism.
@@ -60,8 +54,7 @@ import ModelConstants.RiceModelConstants;
  */
 class HeapsDemo extends App
 {
-	static var MODEL_LIST:Array<String> = ['Haru', 'Hiyori', 'Mao', 'Mark', 'Natori', 'Rice',
-		'VTuber:yumi', 'VTuber:ariu', 'VTuber:strawberry_bunny_trial'];
+	static var MODEL_LIST:Array<String> = ['OfficialModelName', 'VTuber:ModelName'];
 
 	/** Base path for VTuber models (relative to bin/heaps/ working dir at runtime). */
 	static inline var VTUBER_MODEL_BASE:String = 'assets/live2d/';
@@ -69,7 +62,7 @@ class HeapsDemo extends App
 	var l2d:L2DHeapsObject;
 	var currentModelIndex:Int = 0;
 	/** Current model's display name (strips 'VTuber:' prefix). */
-	var currentModelName:String = 'Haru';
+	var currentModelName:String = 'OfficialModelName';
 
 	var infoText:Text;
 	var statusText:Text;
@@ -377,24 +370,9 @@ class HeapsDemo extends App
 			{
 				switch (modelName)
 					{
-						case 'Haru':
-							currentHitAreas = [HaruModelConstants.HitAreas.Head, HaruModelConstants.HitAreas.Body];
-							currentTapBodyGroup = HaruModelConstants.Motions.TapBody;
-						case 'Hiyori':
-							currentHitAreas = [HiyoriModelConstants.HitAreas.Body];
-							currentTapBodyGroup = HiyoriModelConstants.Motions.TapBody;
-						case 'Mao':
-							currentHitAreas = [MaoModelConstants.HitAreas.Head, MaoModelConstants.HitAreas.Body];
-							currentTapBodyGroup = MaoModelConstants.Motions.TapBody;
-						case 'Mark':
+						case 'OfficialModelName':
 							currentHitAreas = [];
 							currentTapBodyGroup = null;
-						case 'Natori':
-							currentHitAreas = [NatoriModelConstants.HitAreas.Head, NatoriModelConstants.HitAreas.Body];
-							currentTapBodyGroup = NatoriModelConstants.Motions.TapBody;
-						case 'Rice':
-							currentHitAreas = [RiceModelConstants.HitAreas.Body];
-							currentTapBodyGroup = RiceModelConstants.Motions.TapBody;
 						default:
 							currentHitAreas = [];
 							currentTapBodyGroup = null;

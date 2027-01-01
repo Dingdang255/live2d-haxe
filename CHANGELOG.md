@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.2.0] - 2027-01-01
 
-### v1.2.0 (in progress) — ABI self-check + library logging switch + headless unit tests
+### v1.2.0 — ABI self-check + library logging switch + headless unit tests + frame-rate-independent drag
 
 **One-line:** The batch-metadata ABI is now defined once and verified at load time, all library output goes through a level-gated `L2DLog` (quiet by default), drag follow is frame-rate independent, and `dev/test/unit` adds the first automated tests (83 assertions, no GPU, no native library).
 
@@ -20,7 +20,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-### v1.2.0（进行中）— ABI 自检 + 库级日志开关 + 无头单元测试
+### v1.2.0 — ABI 自检 + 库级日志开关 + 无头单元测试 + 拖拽帧率无关
 
 **一行描述：** 批量元数据 ABI 改为单一定义并在加载时校验；库内全部输出收口到按级别过滤的 `L2DLog`（默认安静）；拖拽跟随与帧率解耦；`dev/test/unit` 加入首批自动化测试（83 条断言，不需要 GPU 与原生库）。
 
