@@ -10,6 +10,7 @@ import openfl.geom.ColorTransform;
 import openfl.geom.Rectangle;
 import openfl.Vector;
 import live2d.cubism.backend.IL2DRenderer;
+import live2d.cubism.L2DLog;
 import live2d.cubism.backend.L2DDisplayHandle;
 import live2d.cubism.backend.L2DTextureHandle;
 
@@ -320,7 +321,7 @@ class OpenFLRenderer implements IL2DRenderer
         var bmpData:BitmapData = null;
         if (texture != null)
             bmpData = textureToBitmapData(texture);
-        if (bmpData == null) trace('[L2D WHITE] drawShaderTexturedTriangles: null bmpData | texture=$texture');
+        if (bmpData == null && L2DLog.enabled(L2DLogLevel.Warn)) L2DLog.warn('[L2D WHITE] drawShaderTexturedTriangles: null bmpData | texture=$texture');
 
         // Set diffuse texture
         rendererShader.data.bitmap.input = bmpData;
@@ -415,7 +416,7 @@ class OpenFLRenderer implements IL2DRenderer
             gfx.beginBitmapFill(bmpData, null, false, true);
         else
         {
-            trace('[L2D WHITE] drawTexturedTriangles: null texture -> white fill | texture=$texture');
+            if (L2DLog.enabled(L2DLogLevel.Warn)) L2DLog.warn('[L2D WHITE] drawTexturedTriangles: null texture -> white fill | texture=$texture');
             gfx.beginFill(0xFFFFFF, 1.0);
         }
 

@@ -4,6 +4,7 @@ package live2d.cubism.ext;
 import haxe.Json;
 import sys.io.File;
 #end
+import live2d.cubism.L2DLog;
 import live2d.cubism.L2DCore;
 import live2d.cubism.core.CubismAPI;
 
@@ -201,13 +202,13 @@ class L2DPhysicsTuner
 			windY = initialWindY;
 			applyOptionsToNative();
 
-			trace('[L2DPhysicsTuner] Loaded: ${allPhysicsParamIndices.length} physics params, '
+			L2DLog.info('[L2DPhysicsTuner] Loaded: ${allPhysicsParamIndices.length} physics params, '
 				+ 'FPS=$physicsFPS, settings=$settingCount, '
 				+ 'gravity=($gravityX,$gravityY), wind=($windX,$windY)');
 		}
 		catch (e:Dynamic)
 		{
-			trace('[L2DPhysicsTuner] Failed to parse physics3.json: $e');
+			L2DLog.error('[L2DPhysicsTuner] Failed to parse physics3.json: $e');
 		}
 		#end
 	}

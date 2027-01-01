@@ -6,6 +6,7 @@ import h2d.Object;
 import h2d.RenderContext;
 import h2d.filter.Filter;
 import h2d.filter.Group;
+import live2d.cubism.L2DLog;
 import live2d.cubism.L2DCore;
 import live2d.cubism.backend.heaps.HeapsRenderer;
 import live2d.cubism.core.L2DModel;
@@ -245,7 +246,7 @@ class L2DHeapsObject extends Object
         }
         catch (e:Dynamic)
         {
-            trace("[L2D] hot reload: failed to parse model3.json for watch list: " + e);
+            L2DLog.warn("[L2D] hot reload: failed to parse model3.json for watch list: " + e);
         }
 
         for (f in watchedFiles)
@@ -279,7 +280,7 @@ class L2DHeapsObject extends Object
      */
     function reload():Void
     {
-        trace("[L2D] hot reload: attempting...");
+        L2DLog.info("[L2D] hot reload: attempting...");
         var savedX = core.x;
         var savedY = core.y;
         var savedScale = core.scale;
@@ -294,7 +295,7 @@ class L2DHeapsObject extends Object
         }
         catch (e:Dynamic)
         {
-            trace("[L2D] hot reload: load threw (" + e + "), will retry");
+            L2DLog.warn("[L2D] hot reload: load threw (" + e + "), will retry");
             if (newCore != null) newCore.destroy();
             else if (newRenderer != null) newRenderer.destroyContainer();
             reloadPending = true;
@@ -303,7 +304,7 @@ class L2DHeapsObject extends Object
 
         if (!newCore.model.notNull())
         {
-            trace("[L2D] hot reload: model load failed (file may be mid-write), will retry");
+            L2DLog.warn("[L2D] hot reload: model load failed (file may be mid-write), will retry");
             newCore.destroy();
             reloadPending = true;
             return;
@@ -321,7 +322,7 @@ class L2DHeapsObject extends Object
         buildWatchList();
         core.startIdleMotion();
         reloadPending = false;
-        trace("[L2D] hot reload complete");
+        L2DLog.info("[L2D] hot reload complete");
     }
     #end
 }

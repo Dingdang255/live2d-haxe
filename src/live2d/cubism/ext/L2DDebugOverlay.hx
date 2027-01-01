@@ -76,7 +76,9 @@ class L2DDebugOverlay
         {
             var idx = CubismAPI.findParameterIndex(core.model, name);
             var val = idx >= 0 ? CubismAPI.getParameterValue(core.model, idx) : 0;
-            drawText('$name: ${val.toFixed(3)}', 10, y, 0xFFFFFF);
+            // toFixed() only exists on the JS target; round to 3 decimals instead.
+            var shown = Math.round(val * 1000) / 1000;
+            drawText('$name: $shown', 10, y, 0xFFFFFF);
             y += 16;
         }
     }

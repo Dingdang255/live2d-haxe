@@ -6,6 +6,8 @@ import sys.io.File;
 import sys.FileSystem;
 #end
 
+import live2d.cubism.L2DLog;
+
 using StringTools;
 
 /**
@@ -145,7 +147,7 @@ class L2DVTuberModel
 		}
 		catch (e:Dynamic)
 		{
-			trace('[L2DVTuberModel] Failed to parse: $vtubeJsonPath ($e)');
+			L2DLog.warn('[L2DVTuberModel] Failed to parse: $vtubeJsonPath ($e)');
 			modelEntry = null;
 		}
 		#else
