@@ -420,7 +420,23 @@ void LAppModel_CalcOnly::Update()
     if (_expressionEnabled && _expressionUpdater)
         _expressionUpdater->OnLateUpdate(_model, deltaTimeSeconds);
     if (_lookEnabled && _lookUpdater)
-        _lookUpdater->OnLateUpdate(_model, deltaTimeSeconds);
+    {
+        // CubismTargetPoint::Update() integrates velocity per frame (MaxV is
+        // 4/30 units per update, then faceX += v without any dt scaling), so the
+        // drag/look follow speed ends up proportional to the frame rate. Feeding
+        // it a fixed 1/30 step pins the follow speed to the SDK's intended value
+        // regardless of FPS. The look updater only uses dt for this integration;
+        // the look parameters themselves are dt-independent.
+        _lookUpdater->OnLateUpdate(_model, 1.0f / 30.0f);
+    }
+    else if (_dragManager != NULL)
+    {
+        // CubismLookUpdater is the only place that advances the drag target, so
+        // with Look disabled the target would freeze and re-enabling would snap
+        // from a stale position. Keep it integrating at the same fixed step;
+        // nothing reads the result while Look is off.
+        _dragManager->Update(1.0f / 30.0f);
+    }
     if (_breathEnabled && _breathUpdater)
         _breathUpdater->OnLateUpdate(_model, deltaTimeSeconds);
     if (_physicsEnabled && _physicsUpdater)
