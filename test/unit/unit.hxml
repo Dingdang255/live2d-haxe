@@ -1,0 +1,17 @@
+# Headless unit tests (eval target).
+# No GPU, no window, no native library: the bridge and renderer are mocked.
+#
+# Run from this directory:
+#   haxe unit.hxml
+#
+# Requires: haxe 4.2+, utest (haxelib install utest)
+
+-cp .
+-cp ../../src
+
+-D live2d_haxe
+
+-lib utest
+
+--main TestMain
+--interp

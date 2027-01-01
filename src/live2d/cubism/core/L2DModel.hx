@@ -43,4 +43,24 @@ abstract L2DModel(hl.I64) from hl.I64 to hl.I64
     public static inline var NULL:L2DModel = cast 0;
 }
 
+#else
+
+/**
+ * L2DModel type for targets without a native bridge (eval, neko, js, ...).
+ *
+ * The handle is an opaque integer so that L2DCore, the ext layer and the
+ * headless unit tests can be compiled on non-FFI targets. No native call can
+ * succeed on these platforms; this exists purely to keep the type available.
+ */
+abstract L2DModel(Int) from Int to Int
+{
+    public inline function new(v:Int) this = v;
+
+    public inline function isNull():Bool return this == 0;
+    public inline function notNull():Bool return this != 0;
+    public inline function toInt():Int return this;
+
+    public static inline var NULL:L2DModel = cast 0;
+}
+
 #end

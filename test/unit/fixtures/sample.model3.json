@@ -1,0 +1,27 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "sample.moc3",
+    "Textures": [
+      "sample.2048/texture_00.png",
+      "sample.2048/texture_01.png"
+    ],
+    "Motions": {
+      "Idle": [],
+      "Tap-Body": [],
+      "Tap Body": [],
+      "2nd/Group": []
+    },
+    "Expressions": [
+      { "Name": "F01", "File": "exp/F01.exp3.json" },
+      { "Name": "smile-base", "File": "exp/smile.exp3.json" }
+    ]
+  },
+  "HitAreas": [
+    { "Id": "HitArea", "Name": "Head" }
+  ],
+  "Groups": [
+    { "Target": "Parameter", "Name": "EyeBlink", "Ids": [] },
+    { "Target": "Parameter", "Name": "LipSync", "Ids": [] }
+  ]
+}
