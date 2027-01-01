@@ -137,6 +137,9 @@ class CubismAPI
     public static function getDrawableBatchMetadata(model:L2DModel, count:Int, out:Bytes):Void
         getBridge().getDrawableBatchMetadata(model, count, out);
 
+    public static function getBatchMetadataLayout(out:Bytes, bufLen:Int):Int
+        return getBridge().getBatchMetadataLayout(out, bufLen);
+
     // ===== Texture =====
 
     public static function getTextureCount(model:L2DModel):Int

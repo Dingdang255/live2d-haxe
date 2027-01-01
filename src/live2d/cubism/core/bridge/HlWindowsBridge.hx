@@ -129,6 +129,9 @@ class HlWindowsBridge implements ICubismBridge
     public function getDrawableBatchMetadata(model:L2DModel, count:Int, out:Bytes):Void
         hlGetDrawableBatchMetadata(cast model, count, @:privateAccess out.b);
 
+    public function getBatchMetadataLayout(out:Bytes, bufLen:Int):Int
+        return hlGetBatchMetadataLayout(@:privateAccess out.b, bufLen);
+
     // ===== Texture =====
 
     public function getTextureCount(model:L2DModel):Int
@@ -275,6 +278,7 @@ class HlWindowsBridge implements ICubismBridge
     @:hlNative("live2d_hl", "get_drawable_masks")                            static function hlGetDrawableMasks(model:hl.I64, i:Int, out:hl.Bytes):Void {}
     @:hlNative("live2d_hl", "get_drawable_inverted_mask")                    static function hlGetDrawableInvertedMask(model:hl.I64, i:Int):Bool return false;
     @:hlNative("live2d_hl", "get_drawable_batch_metadata")                   static function hlGetDrawableBatchMetadata(model:hl.I64, count:Int, out:hl.Bytes):Void {}
+    @:hlNative("live2d_hl", "get_batch_metadata_layout")                     static function hlGetBatchMetadataLayout(out:hl.Bytes, bufLen:Int):Int return 0;
     @:hlNative("live2d_hl", "get_texture_count")                             static function hlGetTextureCount(model:hl.I64):Int return 0;
     @:hlNative("live2d_hl", "get_texture_path")                              static function hlGetTexturePath(model:hl.I64, i:Int, out:hl.Bytes, bufLen:Int):Void {}
     @:hlNative("live2d_hl", "get_canvas_width")                              static function hlGetCanvasWidth(model:hl.I64):Float return 0;

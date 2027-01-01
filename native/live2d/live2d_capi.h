@@ -77,8 +77,33 @@ L2D_API bool l2d_get_drawable_inverted_mask(L2D_Model m, int drawableIndex);
 L2D_API bool l2d_get_drawable_dynamic_flag_vertex_positions_did_change(L2D_Model m, int drawableIndex);
 
 // ===== Batch Metadata (one call returns all drawable metadata) =====
-// Layout per drawable: int32 visible, int32 renderOrder, float opacity, int32 textureIndex, int32 blendMode, float mulR, float mulG, float mulB, float scrR, float scrG, float scrB, int32 vertexDidChange = 48 bytes
+// Record layout (one per drawable, little-endian):
+//   +0  int32 visible          +4  int32 renderOrder
+//   +8  float opacity          +12 int32 textureIndex
+//   +16 int32 blendMode        +20 float mulR
+//   +24 float mulG             +28 float mulB
+//   +32 float scrR             +36 float scrG
+//   +40 float scrB             +44 int32 vertexDidChange
+//   => 48 bytes total
+//
+// The authoritative copy of this layout lives in L2DBatchMeta (live2d_capi.cpp),
+// guarded by static_assert. Any field added/removed/reordered there MUST bump
+// L2D_BATCH_METADATA_ABI and be mirrored in live2d.cubism.L2DCore (META_OFF_*
+// constants). The Haxe side calls l2d_get_batch_metadata_layout() once per
+// process and aborts with a field-by-field diff if the two copies disagree.
+#define L2D_BATCH_METADATA_ABI 1
+#define L2D_BATCH_METADATA_STRIDE 48
+#define L2D_BATCH_METADATA_FIELD_COUNT 12
+
 L2D_API void l2d_get_drawable_batch_metadata(L2D_Model m, int count, char* outBuf);
+
+// Describe the batch metadata layout so the Haxe side can self-check it.
+// Does not require a model; safe to call before l2d_framework_start_up().
+// Writes up to bufLen ints and returns the number written (15 for ABI 1):
+//   [0] abi  [1] stride  [2] visible  [3] renderOrder  [4] opacity
+//   [5] textureIndex  [6] blendMode  [7] mulR  [8] mulG  [9] mulB
+//   [10] scrR  [11] scrG  [12] scrB  [13] vertexDidChange  [14] fieldCount
+L2D_API int l2d_get_batch_metadata_layout(int* outBuf, int bufLen);
 
 // ===== Texture Path =====
 L2D_API int  l2d_get_texture_count(L2D_Model m);

@@ -58,6 +58,12 @@ interface ICubismBridge
 
     // Batch
     function getDrawableBatchMetadata(model:L2DModel, count:Int, out:Bytes):Void;
+    /**
+     * Describe the native batch-metadata record layout (int32 values, see
+     * live2d_capi.h). Writes up to bufLen ints into `out` and returns the
+     * number written, or 0 if the native library doesn't support the probe.
+     */
+    function getBatchMetadataLayout(out:Bytes, bufLen:Int):Int;
 
     // Texture
     function getTextureCount(model:L2DModel):Int;

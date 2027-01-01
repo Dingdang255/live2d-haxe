@@ -6,6 +6,7 @@ import live2d.cubism.backend.L2DDisplayHandle;
 import live2d.cubism.backend.L2DTextureHandle;
 import live2d.cubism.core.CubismAPI;
 import live2d.cubism.core.L2DModel;
+import live2d.cubism.L2DLog;
 #if sys
 import sys.io.File;
 import haxe.Json;
@@ -59,8 +60,30 @@ class L2DCore
     var reusableVisibleDrawableSet:Map<Int, Bool>;
 
     // Internal: batch metadata buffer (1 FFI call for all drawables)
+    //
+    // ABI contract with the native side. The authoritative definition lives in
+    // L2DBatchMeta (dev/native/live2d/live2d_capi.cpp); these constants mirror
+    // it. They are verified once per process against
+    // l2d_get_batch_metadata_layout() (see verifyMetadataLayout), so a field
+    // inserted on either side fails loudly at model load instead of silently
+    // reading shifted bytes and rendering garbage triangles.
     var metadataBuf:Bytes;
-    static inline var METADATA_STRIDE = 48;
+    static inline var META_STRIDE = 48;
+    static inline var META_OFF_VISIBLE = 0;
+    static inline var META_OFF_ORDER = 4;
+    static inline var META_OFF_OPACITY = 8;
+    static inline var META_OFF_TEX = 12;
+    static inline var META_OFF_BLEND = 16;
+    static inline var META_OFF_MUL_R = 20;
+    static inline var META_OFF_MUL_G = 24;
+    static inline var META_OFF_MUL_B = 28;
+    static inline var META_OFF_SCR_R = 32;
+    static inline var META_OFF_SCR_G = 36;
+    static inline var META_OFF_SCR_B = 40;
+    static inline var META_OFF_VERT_DIRTY = 44;
+    static inline var META_ABI = 1;
+    static inline var META_FIELD_COUNT = 12;
+    static var metadataLayoutChecked:Bool = false;
 
     // Internal: fillVertexData accumulators (avoid anonymous object allocation)
     var fvVertexOffset:Int = 0;
@@ -175,18 +198,18 @@ class L2DCore
         modelDir = dir;
         modelFileName = fileName;
 
-        trace('[L2D] Loading model from: $dir$fileName');
+        L2DLog.info('[L2D] Loading model from: $dir$fileName');
 
         if (!frameworkInitialized)
         {
-            trace('[L2D] Initializing framework...');
+            L2DLog.info('[L2D] Initializing framework...');
             CubismAPI.frameworkStartUp();
             frameworkInitialized = true;
 
             var coreVer = CubismAPI.getCoreVersion();
             var latestMoc = CubismAPI.getLatestMocVersion();
-            trace('[L2D] Cubism Core version: ${coreVer}');
-            trace('[L2D] Supported moc version: ≤${latestMoc}');
+            L2DLog.info('[L2D] Cubism Core version: ${coreVer}');
+            L2DLog.info('[L2D] Supported moc version: ≤${latestMoc}');
         }
 
         // Pre-load moc3 version check
@@ -196,28 +219,28 @@ class L2DCore
         {
             var latestMoc = CubismAPI.getLatestMocVersion();
             var coreVer = CubismAPI.getCoreVersion();
-            trace('[L2D] ERROR: moc3 file incompatible with current Core!');
-            trace('[L2D]   File: $mocPath');
-            trace('[L2D]   Core version: $coreVer, supported moc version: ≤$latestMoc');
-            trace('[L2D]   Possible causes:');
-            trace('[L2D]     1. moc3 was exported with a newer Cubism Editor than the Core supports');
-            trace('[L2D]     2. The moc3 file is corrupted or missing');
-            trace('[L2D]   Possible fix: re-export from Cubism Editor with lower target version');
+            L2DLog.error('[L2D] ERROR: moc3 file incompatible with current Core!');
+            L2DLog.error('[L2D]   File: $mocPath');
+            L2DLog.error('[L2D]   Core version: $coreVer, supported moc version: ≤$latestMoc');
+            L2DLog.error('[L2D]   Possible causes:');
+            L2DLog.error('[L2D]     1. moc3 was exported with a newer Cubism Editor than the Core supports');
+            L2DLog.error('[L2D]     2. The moc3 file is corrupted or missing');
+            L2DLog.error('[L2D]   Possible fix: re-export from Cubism Editor with lower target version');
             model = L2DModel.NULL;
             return;
         }
-        trace('[L2D] moc3 consistency check passed: $mocPath');
+        L2DLog.info('[L2D] moc3 consistency check passed: $mocPath');
 
         model = CubismAPI.loadModel(dir, fileName);
         if (model.isNull())
         {
-            trace('[L2D] ERROR: Model is null after load!');
+            L2DLog.error('[L2D] ERROR: Model is null after load!');
             return;
         }
 
         // Load textures
         var texCount = CubismAPI.getTextureCount(model);
-        trace('[L2D] Texture count: $texCount');
+        L2DLog.info('[L2D] Texture count: $texCount');
         for (i in 0...texCount)
         {
             var texPath = CubismAPI.getTexturePath(model, i);
@@ -225,18 +248,18 @@ class L2DCore
             var tex = renderer.loadTexture(fullPath);
             textures.push(tex);
             if (tex == null)
-                trace('[L2D] ERROR: Failed to load texture: $fullPath');
+                L2DLog.error('[L2D] ERROR: Failed to load texture: $fullPath');
         }
         // Diagnostic: report texture array state
         for (ti in 0...textures.length)
         {
             var t = textures[ti];
-            trace('[L2D TEX] texIdx=$ti tex=${t != null} path=$dir${CubismAPI.getTexturePath(model, ti)}');
+            L2DLog.debug('[L2D TEX] texIdx=$ti tex=${t != null} path=$dir${CubismAPI.getTexturePath(model, ti)}');
         }
 
         // Initialize per-drawable buffers and compute model bounds
         _drawableCount = CubismAPI.getDrawableCount(model);
-        trace('[L2D] Drawable count: $_drawableCount');
+        L2DLog.info('[L2D] Drawable count: $_drawableCount');
 
         vertexBuffers = [];
         uvBuffers = [];
@@ -322,14 +345,18 @@ class L2DCore
             }
         }
 
+        // Fail fast if the native batch-metadata layout drifted from the
+        // META_OFF_* constants above (see verifyMetadataLayout).
+        verifyMetadataLayout();
+
         // Pre-allocate batch metadata buffer
-        metadataBuf = Bytes.alloc(_drawableCount * METADATA_STRIDE);
+        metadataBuf = Bytes.alloc(_drawableCount * META_STRIDE);
 
         modelCenterX = (bMinX + bMaxX) / 2;
         modelCenterY = (bMinY + bMaxY) / 2;
         modelWidth = bMaxX - bMinX;
         modelHeight = bMaxY - bMinY;
-        trace('[L2D] Model center: ($modelCenterX, $modelCenterY), size: $modelWidth x $modelHeight');
+        L2DLog.info('[L2D] Model center: ($modelCenterX, $modelCenterY), size: $modelWidth x $modelHeight');
 
         // Pre-compute mask groups
         precomputeMaskGroups(_drawableCount);
@@ -345,7 +372,7 @@ class L2DCore
         maskBitmapHeight = 0;
         maskScreenOffsetX = 0;
         maskScreenOffsetY = 0;
-        trace('[L2D] Shader mask: $useShaderMask');
+        L2DLog.info('[L2D] Shader mask: $useShaderMask');
 
         // Create container and display object pools via renderer
         renderer.createContainer();
@@ -390,7 +417,73 @@ class L2DCore
         vtubeExpressionCache = new Map();
         activeVTubeExpressions = [];
 
-        trace('[L2D] Core initialized successfully (batched mode)');
+        L2DLog.info('[L2D] Core initialized successfully (batched mode)');
+    }
+
+    // ===== ABI self-check =====
+
+    /**
+     * Verify the batch-metadata ABI layout against the native library.
+     *
+     * The META_OFF_* constants above and `L2DBatchMeta` in
+     * dev/native/live2d/live2d_capi.cpp are two independent copies of the same
+     * contract. Without a check, inserting a field on one side makes the other
+     * read shifted bytes, which surfaces only as "the model renders as a mess
+     * of stray triangles" — extremely hard to trace back here.
+     *
+     * Runs once per process, before the first metadata FFI call, and compares
+     * every field offset reported by l2d_get_batch_metadata_layout(). Field
+     * offsets used in the render path stay compile-time inline constants, so
+     * this costs nothing at runtime.
+     */
+    static function verifyMetadataLayout():Void
+    {
+        if (metadataLayoutChecked) return;
+
+        var buf = Bytes.alloc(15 * 4);
+        var n = CubismAPI.getBatchMetadataLayout(buf, 15);
+
+        if (n < 15)
+        {
+            // Native build predates the layout probe (or no bridge is
+            // installed). Nothing to compare against — offsets stay unverified.
+            L2DLog.warn('L2DCore: batch metadata layout probe unavailable '
+                + '(got $n of 15 fields); skipping ABI self-check. '
+                + 'Rebuild live2d_capi to enable it.');
+            metadataLayoutChecked = true;
+            return;
+        }
+
+        var names = ['abi', 'stride', 'visible', 'renderOrder', 'opacity', 'textureIndex',
+                     'blendMode', 'mulR', 'mulG', 'mulB', 'scrR', 'scrG', 'scrB',
+                     'vertexDidChange', 'fieldCount'];
+        var expected = [META_ABI, META_STRIDE, META_OFF_VISIBLE, META_OFF_ORDER,
+                        META_OFF_OPACITY, META_OFF_TEX, META_OFF_BLEND, META_OFF_MUL_R,
+                        META_OFF_MUL_G, META_OFF_MUL_B, META_OFF_SCR_R, META_OFF_SCR_G,
+                        META_OFF_SCR_B, META_OFF_VERT_DIRTY, META_FIELD_COUNT];
+
+        var diffs = new StringBuf();
+        var mismatch = 0;
+        for (i in 0...names.length)
+        {
+            var actual = buf.getInt32(i * 4);
+            if (actual != expected[i])
+            {
+                mismatch++;
+                diffs.add('\n  ${names[i]}: haxe=${expected[i]} native=$actual');
+            }
+        }
+
+        if (mismatch > 0)
+        {
+            throw 'L2DCore: batch metadata ABI mismatch ($mismatch/${names.length} fields differ).'
+                + diffs.toString()
+                + '\nThe META_OFF_* constants in L2DCore.hx no longer match L2DBatchMeta in '
+                + 'dev/native/live2d/live2d_capi.cpp. Update both sides together and bump '
+                + 'L2D_BATCH_METADATA_ABI.';
+        }
+
+        metadataLayoutChecked = true;
     }
 
     function precomputeMaskGroups(drawableCount:Int):Void
@@ -454,7 +547,7 @@ class L2DCore
             maskGroupIsInverted.push(isInverted);
         }
 
-        trace('[L2D] Mask groups: $nextGroupId (from $drawableCount drawables)');
+        L2DLog.info('[L2D] Mask groups: $nextGroupId (from $drawableCount drawables)');
     }
 
     // ===== Update =====
@@ -485,13 +578,13 @@ class L2DCore
         var vlLen = 0;
         for (i in 0..._drawableCount)
         {
-            var offset = i * METADATA_STRIDE;
-            var visible = metadataBuf.getInt32(offset);
+            var offset = i * META_STRIDE;
+            var visible = metadataBuf.getInt32(offset + META_OFF_VISIBLE);
 
             if (visible != 0)
             {
                 vertexDirty[i] = true;
-                var order = metadataBuf.getInt32(offset + 4);
+                var order = metadataBuf.getInt32(offset + META_OFF_ORDER);
                 if (vlLen < visibleList.length)
                 {
                     visibleList[vlLen].idx = i;
@@ -520,22 +613,22 @@ class L2DCore
         for (item in visibleList)
         {
             var idx = item.idx;
-            var metaOff = idx * METADATA_STRIDE;
+            var metaOff = idx * META_STRIDE;
 
             // Read all metadata from pre-fetched buffer (0 FFI)
-            var opacity = metadataBuf.getFloat(metaOff + 8) * alpha;
+            var opacity = metadataBuf.getFloat(metaOff + META_OFF_OPACITY) * alpha;
             if (opacity < 0.01) continue;
 
-            var texIdx = metadataBuf.getInt32(metaOff + 12);
-            var blendVal = metadataBuf.getInt32(metaOff + 16);
+            var texIdx = metadataBuf.getInt32(metaOff + META_OFF_TEX);
+            var blendVal = metadataBuf.getInt32(metaOff + META_OFF_BLEND);
             var maskGroup = drawableMaskGroupId[idx];
 
-            var mulR = metadataBuf.getFloat(metaOff + 20);
-            var mulG = metadataBuf.getFloat(metaOff + 24);
-            var mulB = metadataBuf.getFloat(metaOff + 28);
-            var scrR = metadataBuf.getFloat(metaOff + 32);
-            var scrG = metadataBuf.getFloat(metaOff + 36);
-            var scrB = metadataBuf.getFloat(metaOff + 40);
+            var mulR = metadataBuf.getFloat(metaOff + META_OFF_MUL_R);
+            var mulG = metadataBuf.getFloat(metaOff + META_OFF_MUL_G);
+            var mulB = metadataBuf.getFloat(metaOff + META_OFF_MUL_B);
+            var scrR = metadataBuf.getFloat(metaOff + META_OFF_SCR_R);
+            var scrG = metadataBuf.getFloat(metaOff + META_OFF_SCR_G);
+            var scrB = metadataBuf.getFloat(metaOff + META_OFF_SCR_B);
 
             if (useShaderMask)
             {
@@ -739,7 +832,7 @@ class L2DCore
         var texture:L2DTextureHandle = null;
         if (texIdx >= 0 && texIdx < textures.length)
             texture = textures[texIdx];
-        if (texture == null) trace('[L2D WHITE] renderBatchWithShader: null texture | texIdx=$texIdx texturesLen=${textures.length} mg=$mg blend=$blendVal');
+        if (texture == null && L2DLog.enabled(L2DLogLevel.Warn)) L2DLog.warn('[L2D WHITE] renderBatchWithShader: null texture | texIdx=$texIdx texturesLen=${textures.length} mg=$mg blend=$blendVal');
 
         var hasMask = (mg >= 0 && mg < SHADER_MASK_MAX_GROUPS && maskGroupChannelFlag[mg] != null);
 
@@ -845,20 +938,20 @@ class L2DCore
         if (vertCount == 0 || idxCount == 0) return;
 
         // Read metadata from pre-fetched buffer (0 FFI)
-        var metaOff = drawableIndex * METADATA_STRIDE;
-        var opacity = metadataBuf.getFloat(metaOff + 8) * alpha;
+        var metaOff = drawableIndex * META_STRIDE;
+        var opacity = metadataBuf.getFloat(metaOff + META_OFF_OPACITY) * alpha;
         if (opacity < 0.01) return;
 
-        var texIdx = metadataBuf.getInt32(metaOff + 12);
-        var blendVal = metadataBuf.getInt32(metaOff + 16);
+        var texIdx = metadataBuf.getInt32(metaOff + META_OFF_TEX);
+        var blendVal = metadataBuf.getInt32(metaOff + META_OFF_BLEND);
         var mg = drawableMaskGroupId[drawableIndex];
 
-        var mulR = metadataBuf.getFloat(metaOff + 20);
-        var mulG = metadataBuf.getFloat(metaOff + 24);
-        var mulB = metadataBuf.getFloat(metaOff + 28);
-        var scrR = metadataBuf.getFloat(metaOff + 32);
-        var scrG = metadataBuf.getFloat(metaOff + 36);
-        var scrB = metadataBuf.getFloat(metaOff + 40);
+        var mulR = metadataBuf.getFloat(metaOff + META_OFF_MUL_R);
+        var mulG = metadataBuf.getFloat(metaOff + META_OFF_MUL_G);
+        var mulB = metadataBuf.getFloat(metaOff + META_OFF_MUL_B);
+        var scrR = metadataBuf.getFloat(metaOff + META_OFF_SCR_R);
+        var scrG = metadataBuf.getFloat(metaOff + META_OFF_SCR_G);
+        var scrB = metadataBuf.getFloat(metaOff + META_OFF_SCR_B);
 
         var isMultiplyBlend = (blendVal == 2 || blendVal == 6);
         var isScreenBlend = (blendVal == 10);
@@ -893,7 +986,7 @@ class L2DCore
         var texture:L2DTextureHandle = null;
         if (texIdx >= 0 && texIdx < textures.length)
             texture = textures[texIdx];
-        if (texture == null) trace('[L2D WHITE] drawDrawableWithShader: null texture | drawIdx=$drawableIndex texIdx=$texIdx texturesLen=${textures.length} mg=$mg blend=$blendVal');
+        if (texture == null && L2DLog.enabled(L2DLogLevel.Warn)) L2DLog.warn('[L2D WHITE] drawDrawableWithShader: null texture | drawIdx=$drawableIndex texIdx=$texIdx texturesLen=${textures.length} mg=$mg blend=$blendVal');
 
         var hasMask = (mg >= 0 && mg < SHADER_MASK_MAX_GROUPS && maskGroupChannelFlag[mg] != null);
 
@@ -920,9 +1013,9 @@ class L2DCore
             {
                 if (finalMulColorIdx >= 0)
                 {
-                    mulColorArr = [metadataBuf.getFloat(finalMulColorIdx * METADATA_STRIDE + 20),
-                                   metadataBuf.getFloat(finalMulColorIdx * METADATA_STRIDE + 24),
-                                   metadataBuf.getFloat(finalMulColorIdx * METADATA_STRIDE + 28)];
+                    mulColorArr = [metadataBuf.getFloat(finalMulColorIdx * META_STRIDE + META_OFF_MUL_R),
+                                   metadataBuf.getFloat(finalMulColorIdx * META_STRIDE + META_OFF_MUL_G),
+                                   metadataBuf.getFloat(finalMulColorIdx * META_STRIDE + META_OFF_MUL_B)];
                 }
                 else if (finalMulColorIdx == -2)
                     mulColorArr = [0.0, 0.0, 0.0];
@@ -931,9 +1024,9 @@ class L2DCore
 
                 if (finalScrColorIdx >= 0)
                 {
-                    scrColorArr = [metadataBuf.getFloat(finalScrColorIdx * METADATA_STRIDE + 32),
-                                   metadataBuf.getFloat(finalScrColorIdx * METADATA_STRIDE + 36),
-                                   metadataBuf.getFloat(finalScrColorIdx * METADATA_STRIDE + 40)];
+                    scrColorArr = [metadataBuf.getFloat(finalScrColorIdx * META_STRIDE + META_OFF_SCR_R),
+                                   metadataBuf.getFloat(finalScrColorIdx * META_STRIDE + META_OFF_SCR_G),
+                                   metadataBuf.getFloat(finalScrColorIdx * META_STRIDE + META_OFF_SCR_B)];
                 }
                 else if (finalScrColorIdx == -2)
                     scrColorArr = [0.0, 0.0, 0.0];
@@ -968,18 +1061,18 @@ class L2DCore
         if (vertCount == 0 || idxCount == 0) return;
 
         // Read metadata from pre-fetched buffer (0 FFI)
-        var metaOff = drawableIndex * METADATA_STRIDE;
-        var opacity = metadataBuf.getFloat(metaOff + 8) * alpha;
+        var metaOff = drawableIndex * META_STRIDE;
+        var opacity = metadataBuf.getFloat(metaOff + META_OFF_OPACITY) * alpha;
         if (opacity < 0.01) return;
 
-        var texIdx = metadataBuf.getInt32(metaOff + 12);
-        var blendVal = metadataBuf.getInt32(metaOff + 16);
-        var mulR = metadataBuf.getFloat(metaOff + 20);
-        var mulG = metadataBuf.getFloat(metaOff + 24);
-        var mulB = metadataBuf.getFloat(metaOff + 28);
-        var scrR = metadataBuf.getFloat(metaOff + 32);
-        var scrG = metadataBuf.getFloat(metaOff + 36);
-        var scrB = metadataBuf.getFloat(metaOff + 40);
+        var texIdx = metadataBuf.getInt32(metaOff + META_OFF_TEX);
+        var blendVal = metadataBuf.getInt32(metaOff + META_OFF_BLEND);
+        var mulR = metadataBuf.getFloat(metaOff + META_OFF_MUL_R);
+        var mulG = metadataBuf.getFloat(metaOff + META_OFF_MUL_G);
+        var mulB = metadataBuf.getFloat(metaOff + META_OFF_MUL_B);
+        var scrR = metadataBuf.getFloat(metaOff + META_OFF_SCR_R);
+        var scrG = metadataBuf.getFloat(metaOff + META_OFF_SCR_G);
+        var scrB = metadataBuf.getFloat(metaOff + META_OFF_SCR_B);
 
         ensureArraySizeFloat(reusableVerts, vertCount * 2);
         ensureArraySizeFloat(reusableUVs, vertCount * 2);
@@ -1184,8 +1277,8 @@ class L2DCore
                     if (g >= SHADER_MASK_MAX_GROUPS) break;
                     for (maskDIdx in maskGroupMaskIndices[g])
                     {
-                        var metaOff = maskDIdx * METADATA_STRIDE;
-                        if (metadataBuf.getInt32(metaOff + 44) != 0)
+                        var metaOff = maskDIdx * META_STRIDE;
+                        if (metadataBuf.getInt32(metaOff + META_OFF_VERT_DIRTY) != 0)
                         {
                             maskTextureDirty = true;
                             break;
@@ -1282,12 +1375,12 @@ class L2DCore
         // First-frame batch diagnostic
         if (firstFrame)
         {
-            trace('[L2D RENDER] First frame: $activeBatchCount batches, useShaderMask=$useShaderMask texturesLen=${textures.length} texNulls=${textures.filter(t -> t == null).length}');
+            L2DLog.debug('[L2D RENDER] First frame: $activeBatchCount batches, useShaderMask=$useShaderMask texturesLen=${textures.length} texNulls=${textures.filter(t -> t == null).length}');
             for (b in 0...activeBatchCount)
             {
                 var ti = bTexIdx[b];
                 var hasTex = (ti >= 0 && ti < textures.length && textures[ti] != null);
-                trace('[L2D RENDER]   batch#$b texIdx=$ti texValid=$hasTex mg=${bMaskGroup[b]} blend=${bBlendVal[b]} drawables=${bLen[b]} batchable=${bIsBatchable[b]} opacity=${bOpacity[b]} mulRGB=[${bMulColor[b][0]},${bMulColor[b][1]},${bMulColor[b][2]}] scrRGB=[${bScrColor[b][0]},${bScrColor[b][1]},${bScrColor[b][2]}]');
+                L2DLog.debug('[L2D RENDER]   batch#$b texIdx=$ti texValid=$hasTex mg=${bMaskGroup[b]} blend=${bBlendVal[b]} drawables=${bLen[b]} batchable=${bIsBatchable[b]} opacity=${bOpacity[b]} mulRGB=[${bMulColor[b][0]},${bMulColor[b][1]},${bMulColor[b][2]}] scrRGB=[${bScrColor[b][0]},${bScrColor[b][1]},${bScrColor[b][2]}]');
             }
         }
 
@@ -1341,8 +1434,8 @@ class L2DCore
             {
                 // Shader path: opacity handled by shader, alpha=1.0 on Sprite
                 renderer.setAlpha(obj, 1.0);
-                var metaOff = dIdx * METADATA_STRIDE;
-                renderer.setBlendMode(obj, metadataBuf.getInt32(metaOff + 16));
+                var metaOff = dIdx * META_STRIDE;
+                renderer.setBlendMode(obj, metadataBuf.getInt32(metaOff + META_OFF_BLEND));
                 drawDrawableWithShader(obj, dIdx);
             }
             else
@@ -1440,7 +1533,7 @@ class L2DCore
 
             if (maskObjUsed >= maskPoolSize)
             {
-                trace('[L2D FALLBACK] MASK_POOL_SIZE ($maskPoolSize) exceeded at group $mg in preRender');
+                L2DLog.warn('[L2D FALLBACK] MASK_POOL_SIZE ($maskPoolSize) exceeded at group $mg in preRender');
                 continue;
             }
 
@@ -1721,7 +1814,7 @@ class L2DCore
                 }
                 else
                 {
-                    trace('[L2DCore] Expression param not found: $id (from $filePath)');
+                    L2DLog.debug('[L2DCore] Expression param not found: $id (from $filePath)');
                 }
             }
             vtubeExpressionCache.set(filePath, parsed);
@@ -1729,7 +1822,7 @@ class L2DCore
         }
         catch (e:Dynamic)
         {
-            trace('[L2DCore] Failed to load expression file: $filePath ($e)');
+            L2DLog.error('[L2DCore] Failed to load expression file: $filePath ($e)');
             return -1;
         }
         #else

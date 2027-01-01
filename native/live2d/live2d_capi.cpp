@@ -20,10 +20,48 @@
 #include <unordered_map>
 #include <LAppDefine.hpp>  // For LAppDefine::CubismLoggingLevel
 #include <cstring>
+#include <cstddef>
 #include <cstdio>
 #include <windows.h>
 
 using namespace Live2D::Cubism::Framework;
+
+// ===== Batch Metadata ABI =====
+// Single source of truth for the byte layout of one drawable metadata record.
+// The Haxe side (live2d.cubism.L2DCore META_OFF_* constants) mirrors this; the
+// static_asserts below pin the layout, and l2d_get_batch_metadata_layout lets
+// the Haxe side verify its own copy at model load time.
+struct L2DBatchMeta
+{
+    int32_t visible;
+    int32_t renderOrder;
+    float   opacity;
+    int32_t textureIndex;
+    int32_t blendMode;
+    float   mulR;
+    float   mulG;
+    float   mulB;
+    float   scrR;
+    float   scrG;
+    float   scrB;
+    int32_t vertexDidChange;
+};
+
+static_assert(sizeof(L2DBatchMeta) == L2D_BATCH_METADATA_STRIDE,
+              "L2DBatchMeta size changed - bump L2D_BATCH_METADATA_ABI and mirror META_OFF_* in L2DCore.hx");
+static_assert(offsetof(L2DBatchMeta, visible) == 0,  "L2DBatchMeta.visible offset changed");
+static_assert(offsetof(L2DBatchMeta, renderOrder) == 4,  "L2DBatchMeta.renderOrder offset changed");
+static_assert(offsetof(L2DBatchMeta, opacity) == 8,  "L2DBatchMeta.opacity offset changed");
+static_assert(offsetof(L2DBatchMeta, textureIndex) == 12, "L2DBatchMeta.textureIndex offset changed");
+static_assert(offsetof(L2DBatchMeta, blendMode) == 16, "L2DBatchMeta.blendMode offset changed");
+static_assert(offsetof(L2DBatchMeta, mulR) == 20, "L2DBatchMeta.mulR offset changed");
+static_assert(offsetof(L2DBatchMeta, mulG) == 24, "L2DBatchMeta.mulG offset changed");
+static_assert(offsetof(L2DBatchMeta, mulB) == 28, "L2DBatchMeta.mulB offset changed");
+static_assert(offsetof(L2DBatchMeta, scrR) == 32, "L2DBatchMeta.scrR offset changed");
+static_assert(offsetof(L2DBatchMeta, scrG) == 36, "L2DBatchMeta.scrG offset changed");
+static_assert(offsetof(L2DBatchMeta, scrB) == 40, "L2DBatchMeta.scrB offset changed");
+static_assert(offsetof(L2DBatchMeta, vertexDidChange) == 44, "L2DBatchMeta.vertexDidChange offset changed");
+static_assert(L2D_BATCH_METADATA_FIELD_COUNT == 12, "field count must match L2DBatchMeta members");
 
 // Global allocator
 static LAppAllocator_Common s_allocator;
@@ -414,30 +452,54 @@ L2D_API void l2d_get_drawable_batch_metadata(L2D_Model m, int count, char* outBu
 
     const csmInt32* renderOrders = model->GetRenderOrders();
 
-    // Per drawable: visible(i32) + renderOrder(i32) + opacity(f32) + textureIndex(i32) + blendMode(i32) + mulRGB(3xf32) + scrRGB(3xf32) + vertexDidChange(i32) = 48 bytes
+    // Fill a struct per drawable so the field order is defined in exactly one
+    // place (L2DBatchMeta) instead of being repeated as literal byte offsets.
     for (int i = 0; i < count; i++)
     {
-        int offset = i * 48;
-        int32_t visible = model->GetDrawableDynamicFlagIsVisible(i) ? 1 : 0;
-        memcpy(outBuf + offset, &visible, 4);
-        memcpy(outBuf + offset + 4, &renderOrders[i], 4);
-        float opacity = model->GetDrawableOpacity(i);
-        memcpy(outBuf + offset + 8, &opacity, 4);
-        int32_t texIdx = model->GetDrawableTextureIndex(i);
-        memcpy(outBuf + offset + 12, &texIdx, 4);
-        int32_t blendMode = model->GetDrawableBlendModeType(i).GetColorBlendType();
-        memcpy(outBuf + offset + 16, &blendMode, 4);
+        L2DBatchMeta meta;
+        meta.visible = model->GetDrawableDynamicFlagIsVisible(i) ? 1 : 0;
+        meta.renderOrder = renderOrders[i];
+        meta.opacity = model->GetDrawableOpacity(i);
+        meta.textureIndex = model->GetDrawableTextureIndex(i);
+        meta.blendMode = model->GetDrawableBlendModeType(i).GetColorBlendType();
+
         auto mulColor = model->GetDrawableMultiplyColor(i);
-        memcpy(outBuf + offset + 20, &mulColor.X, 4);
-        memcpy(outBuf + offset + 24, &mulColor.Y, 4);
-        memcpy(outBuf + offset + 28, &mulColor.Z, 4);
+        meta.mulR = mulColor.X;
+        meta.mulG = mulColor.Y;
+        meta.mulB = mulColor.Z;
+
         auto scrColor = model->GetDrawableScreenColor(i);
-        memcpy(outBuf + offset + 32, &scrColor.X, 4);
-        memcpy(outBuf + offset + 36, &scrColor.Y, 4);
-        memcpy(outBuf + offset + 40, &scrColor.Z, 4);
-        int32_t vertChanged = model->GetDrawableDynamicFlagVertexPositionsDidChange(i) ? 1 : 0;
-        memcpy(outBuf + offset + 44, &vertChanged, 4);
+        meta.scrR = scrColor.X;
+        meta.scrG = scrColor.Y;
+        meta.scrB = scrColor.Z;
+
+        meta.vertexDidChange = model->GetDrawableDynamicFlagVertexPositionsDidChange(i) ? 1 : 0;
+
+        memcpy(outBuf + (size_t)i * sizeof(L2DBatchMeta), &meta, sizeof(L2DBatchMeta));
     }
+}
+
+L2D_API int l2d_get_batch_metadata_layout(int* outBuf, int bufLen)
+{
+    if (outBuf == NULL || bufLen < 15) return 0;
+
+    int i = 0;
+    outBuf[i++] = L2D_BATCH_METADATA_ABI;
+    outBuf[i++] = (int)sizeof(L2DBatchMeta);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, visible);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, renderOrder);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, opacity);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, textureIndex);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, blendMode);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, mulR);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, mulG);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, mulB);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, scrR);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, scrG);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, scrB);
+    outBuf[i++] = (int)offsetof(L2DBatchMeta, vertexDidChange);
+    outBuf[i++] = L2D_BATCH_METADATA_FIELD_COUNT;
+    return i;
 }
 
 // ===== Texture Path =====

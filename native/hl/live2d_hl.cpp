@@ -58,6 +58,7 @@ struct L2DFunctions {
     bool  (*get_drawable_inverted_mask)(void*, int);
     bool  (*get_drawable_dynamic_flag_vertex_positions_did_change)(void*, int);
     void  (*get_drawable_batch_metadata)(void*, int, char*);
+    int   (*get_batch_metadata_layout)(int*, int);
     void  (*set_breath_enabled)(void*, bool);
     void  (*set_eye_blink_enabled)(void*, bool);
     void  (*set_expression_enabled)(void*, bool);
@@ -142,6 +143,9 @@ HL_PRIM void HL_NAME(init)() {
     L2D_LOAD(get_drawable_inverted_mask);
     L2D_LOAD(get_drawable_dynamic_flag_vertex_positions_did_change);
     L2D_LOAD(get_drawable_batch_metadata);
+    // Optional: older live2d_capi.dll builds don't export it. L2D_LOAD tolerates
+    // a missing symbol, and the Haxe side treats 0 as "layout probe unavailable".
+    L2D_LOAD(get_batch_metadata_layout);
     L2D_LOAD(set_breath_enabled);
     L2D_LOAD(set_eye_blink_enabled);
     L2D_LOAD(set_expression_enabled);
@@ -396,6 +400,12 @@ HL_PRIM void HL_NAME(get_drawable_batch_metadata)(int64_t model, int count, vbyt
     if (l2dFn.get_drawable_batch_metadata) l2dFn.get_drawable_batch_metadata(M(model), count, (char*)out);
 }
 DEFINE_PRIM(_VOID, get_drawable_batch_metadata, _I64 _I32 _BYTES);
+
+HL_PRIM int HL_NAME(get_batch_metadata_layout)(vbyte* out, int bufLen) {
+    if (!l2dFn.get_batch_metadata_layout) return 0;
+    return l2dFn.get_batch_metadata_layout((int*)out, bufLen);
+}
+DEFINE_PRIM(_I32, get_batch_metadata_layout, _BYTES _I32);
 
 // ============================================================
 // Texture

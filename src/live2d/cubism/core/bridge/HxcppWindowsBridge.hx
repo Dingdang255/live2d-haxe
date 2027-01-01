@@ -47,6 +47,7 @@ struct L2DFunctions {
     void (*get_drawable_masks)(void*, int, int*);
     bool (*get_drawable_inverted_mask)(void*, int);
     void (*get_drawable_batch_metadata)(void*, int, char*);
+    int (*get_batch_metadata_layout)(int*, int);
     void (*set_breath_enabled)(void*, bool);
     void (*set_eye_blink_enabled)(void*, bool);
     void (*set_expression_enabled)(void*, bool);
@@ -113,6 +114,7 @@ static void l2d_ensure_loaded() {
     L2D_LOAD(get_drawable_masks);
     L2D_LOAD(get_drawable_inverted_mask);
     L2D_LOAD(get_drawable_batch_metadata);
+    L2D_LOAD(get_batch_metadata_layout);
     L2D_LOAD(set_breath_enabled);
     L2D_LOAD(set_eye_blink_enabled);
     L2D_LOAD(set_expression_enabled);
@@ -309,6 +311,11 @@ class HxcppWindowsBridge implements ICubismBridge
     public function getDrawableBatchMetadata(model:L2DModel, count:Int, out:Bytes):Void
     {
         untyped __cpp__('l2d_ensure_loaded(); if(l2dFn.get_drawable_batch_metadata) l2dFn.get_drawable_batch_metadata(M((cpp::Int64){0}), {1}, (char*)({2}->b.mPtr->GetBase()))', m(model), count, out);
+    }
+
+    public function getBatchMetadataLayout(out:Bytes, bufLen:Int):Int
+    {
+        return untyped __cpp__('(l2d_ensure_loaded(), l2dFn.get_batch_metadata_layout ? l2dFn.get_batch_metadata_layout((int*)({0}->b.mPtr->GetBase()), {1}) : 0)', out, bufLen);
     }
 
     // ===== Texture =====
