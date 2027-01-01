@@ -2,6 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### v1.2.0 (in progress) — ABI self-check + library logging switch + headless unit tests
+
+**One-line:** The batch-metadata ABI is now defined once and verified at load time, all library output goes through a level-gated `L2DLog` (quiet by default), drag follow is frame-rate independent, and `dev/test/unit` adds the first automated tests (83 assertions, no GPU, no native library).
+
+**Full description:**
+
+- **Batch-metadata ABI single source of truth** — The 48-byte drawable metadata record used to be written twice: literal byte offsets in `L2DCore.hx` and 20 `memcpy` calls in `live2d_capi.cpp`. It is now defined once as `L2DBatchMeta` with `static_assert` on size and every field offset, and a new `l2d_get_batch_metadata_layout()` export reports the layout. `L2DCore` reads that report once per process and compares it against its `META_OFF_*` constants, throwing a per-field diff (`haxe=8 native=12`) when they drift — a previously silent failure that rendered as stray triangles. Render-path offsets remain compile-time inline constants, so there is no runtime cost.
+- **`L2DLog` logging switch** — Haxe `trace()` maps to `console.log` on JS and stdout on HL, so a library that logs unconditionally floods the host app on every model load. All 38 library `trace()` calls now go through `L2DLog` with a `L2DLogLevel` minimum level (default `Error`: only hard failures are printed). `L2DLog.level = L2DLogLevel.Info` restores the model-load output; `Debug` adds per-drawable diagnostics; `None` silences everything. Per-frame diagnostics (e.g. missing texture warnings) are guarded so the string interpolation is skipped when the level is off.
+- **Unit tests** — New `dev/test/unit` suite running on the eval target (`cd dev/test/unit && haxe unit.hxml`): batch metadata ABI verification (correct / drifted / unavailable probe), WAV decoding + RMS sliding window for lip sync, `L2DModelConstants` build-macro output, log level policy, and `L2DCore` batch construction driven by a mocked bridge + renderer. Requires `utest`; not part of the haxelib package.
+- **Frame-rate-independent drag follow** — The SDK's `CubismTargetPoint::Update()` integrates velocity per frame (`faceX += v`, with `MaxV = 4/30` units per update), so the head/eye follow speed scaled with the frame rate: 2x too fast at 60 Hz, 4.8x at 144 Hz. `LAppModel_CalcOnly` now feeds the look updater a fixed `1/30` step, pinning the follow speed to the SDK's intended value at any frame rate. Only the drag integration is affected; the other six updaters still receive the real delta time.
+- **Flixel demo follows the display refresh rate** — `Main.hx` reads the refresh rate from Lime (`System.getDisplay(0).currentMode.refreshRate`, falling back to 60) and passes it as both the update and draw frame rate to `FlxGame`, so the demo is no longer pinned to the hard-coded 60 in `Project.xml`.
+- **Fixes** — `L2DDebugOverlay` used `Float.toFixed()`, which only exists on the JS target and broke compilation on HL/cpp (found by the new type-check pass). Non-FFI targets now have an `L2DModel` definition so `L2DCore` can be compiled and tested headlessly.
+- **Docs** — `ARCHITECTURE.md` and `BACKEND_GUIDE.md` moved to `dev/.docs/`, each with a Chinese translation (`ARCHITECTURE_CN.md`, `BACKEND_GUIDE_CN.md`). README links updated.
+
+---
+
+### v1.2.0（进行中）— ABI 自检 + 库级日志开关 + 无头单元测试
+
+**一行描述：** 批量元数据 ABI 改为单一定义并在加载时校验；库内全部输出收口到按级别过滤的 `L2DLog`（默认安静）；拖拽跟随与帧率解耦；`dev/test/unit` 加入首批自动化测试（83 条断言，不需要 GPU 与原生库）。
+
+**完整描述：**
+
+- **批量元数据 ABI 单一来源** — 原来的 48 字节 drawable 元数据记录被写了两遍：`L2DCore.hx` 里的裸字节偏移，以及 `live2d_capi.cpp` 里的 20 次 `memcpy`。现在只在 C++ 侧定义为 `L2DBatchMeta`，并用 `static_assert` 锁定结构体大小与每个字段偏移，同时新增 `l2d_get_batch_metadata_layout()` 导出上报布局。`L2DCore` 每个进程读取一次该布局并与自身 `META_OFF_*` 常量逐字段比对，不一致时抛出带字段名的差异（`haxe=8 native=12`）——此前这种情况会静默读错位数据，表现为模型渲染成一片乱三角形。渲染路径仍使用编译期内联常量，无运行时开销。
+- **`L2DLog` 日志开关** — Haxe 的 `trace()` 在 JS 上是 `console.log`、HL 上是 stdout，库若不加判断地打印会让接入方每次加载模型都刷屏。38 处库内 `trace()` 全部改走 `L2DLog`，由 `L2DLogLevel` 设定最低输出级别（默认 `Error`：只输出真实错误）。`L2DLog.level = L2DLogLevel.Info` 可恢复模型加载过程的输出，`Debug` 额外包含逐 drawable 诊断，`None` 则全部静默。逐帧诊断（如缺纹理告警）额外加了守卫，级别关闭时连字符串插值都不会发生。
+- **单元测试** — 新增 `dev/test/unit`，在 eval 目标上运行（`cd dev/test/unit && haxe unit.hxml`）：批量元数据 ABI 校验（正确 / 漂移 / 探测不可用）、WAV 解码与 RMS 滑窗、`L2DModelConstants` 宏产物、日志级别策略，以及用 mock bridge + mock renderer 驱动的 `L2DCore` 批构建。依赖 `utest`，不进入 haxelib 包。
+- **拖拽跟随帧率无关化** — SDK 的 `CubismTargetPoint::Update()` 是按帧积分的（`faceX += v`，`MaxV` 为每帧 4/30 单位），所以头部/眼睛的跟随速度正比于帧率：60Hz 下快 2 倍、144Hz 下快 4.8 倍。`LAppModel_CalcOnly` 现在给 look updater 传固定 `1/30` 步长，把跟随速度钉回 SDK 设计的取值，与帧率无关。仅影响拖拽积分，其余六个 updater 仍使用真实 delta time。
+- **Flixel demo 跟随显示器刷新率** — `Main.hx` 从 Lime 读取刷新率（`System.getDisplay(0).currentMode.refreshRate`，取不到则兜底 60），并作为 update/draw 帧率传给 `FlxGame`，不再被 `Project.xml` 里硬编码的 60 钉死。
+- **修复** — `L2DDebugOverlay` 使用了只存在于 JS 目标的 `Float.toFixed()`，导致 HL/cpp 下编译失败（由新增的类型检查发现）。非 FFI 目标现在也有 `L2DModel` 定义，使 `L2DCore` 可以被无头编译与测试。
+- **文档** — `ARCHITECTURE.md` 与 `BACKEND_GUIDE.md` 移入 `dev/.docs/`，并各配一份中文译本（`ARCHITECTURE_CN.md`、`BACKEND_GUIDE_CN.md`）。README 中的链接已同步更新。
+
+---
+
 ## [1.1.0] - 2026-07-13
 
 ### v1.1.0 — Perf panel + VTuber model adapter + Physics tuner + Mask SSAA + Demo polish

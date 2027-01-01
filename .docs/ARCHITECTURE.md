@@ -1,5 +1,7 @@
 # Architecture
 
+> 中文译本：[`ARCHITECTURE_CN.md`](ARCHITECTURE_CN.md)
+
 ## Overview
 
 live2d-haxe uses a **CalcOnly** architecture: the C++ native layer handles all computation (physics, animation, poses, expressions, etc.) while the Haxe layer handles all rendering. This separation allows the core logic to be platform-independent.
@@ -92,6 +94,7 @@ live2d.cubism
 ├── heaps/                   # Heaps framework integration
 │   └── L2DHeapsObject.hx      # h2d.Object wrapper (#if heaps)
 ├── L2DCore.hx               # Core logic (platform-independent)
+├── L2DLog.hx                # Level-gated library logging (default: errors only)
 ├── L2DModel.hx              # typedef → core.L2DModel
 └── L2DManager.hx            # typedef → flixel.L2DFlixelManager
 ```
@@ -165,6 +168,7 @@ L2DCore
 10. **Dual-target native bridge** — cpp target uses inline `untyped __cpp__()` with `@:cppFileCode` for DLL loading; HL target uses `.hdll` native extension with `@:hlNative` bindings, keeping the same ICubismBridge interface contract. Both delegate to the same `live2d_capi.dll` at runtime
 11. **Heaps backend (v0.7.0)** — `HeapsRenderer` implements `IL2DRenderer` on HL target using `h2d.Drawable` + `h3d.prim.Primitive` (8-float RawFormat vertices: x, y, u, v, r, g, b, a). `CubismHeapsShader` (hxsl, priority=200) runs before `Base2d.fragment()` (priority=100) to modify `pixelColor` for mask/color/opacity. `L2DHeapsObject` extends `h2d.Object` and auto-updates+renders in `sync(ctx)` via `hxd.Timer.dt`. Mask RT uses `RenderContext.pushTarget`/`popTarget` with a dedicated `CubismMaskShader` (solid-color fill, RGB channel packing per mask group). **Blend mode difference**: Heaps `BlendMode.Alpha` is non-premultiplied (`SrcAlpha, OneMinusSrcAlpha`) while OpenFL uses premultiplied (`One, OneMinusSrcAlpha`) — opacity is applied as alpha-only scaling in Heaps (`pixelColor.a *= u_opacity`) vs RGBA scaling in OpenFL (`gl_FragColor *= u_opacity`).
 12. **Extension Layer (v0.8.0)** — Optional, composable utility classes (`L2DMotionQueue`, `L2DLookAt`, `L2DLipSync`, `L2DEventDispatcher`, `L2DModelConstants`) sit above `L2DCore` and depend only on its public API. All extensions are pure Haxe, zero native changes, and work across all three backends. Backend-specific concerns (audio amplitude, input events) are abstracted behind `IL2DAudioSource` and `IL2DInputAdapter` interfaces, following the same interface-first pattern as `IL2DRenderer`/`ICubismBridge`. Extensions use dependency injection (receive `L2DCore` in constructor) rather than inheritance, preserving existing wrapper APIs.
+13. **ABI self-check + silent-by-default logging (v1.2)** — The 48-byte drawable metadata record is defined once (`L2DBatchMeta` + `static_assert` on every offset in C++) and mirrored by the `META_OFF_*` constants in `L2DCore`. `getBatchMetadataLayout()` reports the native layout once per process so the Haxe side can compare it field by field and throw a diff instead of silently reading shifted bytes. Every library log line goes through `L2DLog` with a `L2DLogLevel` minimum level (default `Error`, so a released build only prints hard failures) instead of flooding host applications with `trace()` output on model load.
 
 ## Extension Layer (v0.8+)
 

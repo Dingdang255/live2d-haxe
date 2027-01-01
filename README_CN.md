@@ -8,7 +8,7 @@ Live2D Cubism SDK for Haxe —— 多后端渲染抽象层，基于 CalcOnly 架
 
 **当前目标平台：** Windows x64（cpp + hl 双目标） | **架构：** 多后端（内置 OpenFL/Flixel/Heaps，可扩展至其他框架）
 
-详见 [ARCHITECTURE.md](./ARCHITECTURE.md) 架构文档和 [BACKEND_GUIDE.md](./BACKEND_GUIDE.md) 新后端开发指南。
+详见 [ARCHITECTURE.md](./.docs/ARCHITECTURE.md) 架构文档和 [BACKEND_GUIDE.md](./.docs/BACKEND_GUIDE.md) 新后端开发指南（中文译本见 [.docs](./.docs/)）。
 
 ## 演示
 
@@ -66,7 +66,7 @@ Live2D Cubism SDK for Haxe —— 多后端渲染抽象层，基于 CalcOnly 架
 - **后端接口层**（`IL2DRenderer`、`ICubismBridge`）：渲染和原生访问的契约接口，支持多后端。
 - **后端实现层**：`OpenFLRenderer`（drawTriangles，#if openfl）、`HeapsRenderer`（h2d.Drawable + h3d.prim，#if heaps）、`HxcppWindowsBridge`（GetProcAddress，#if cpp）、`HlWindowsBridge`（@:hlNative，#if hl）。添加新后端只需实现这两个接口。
 
-详见 [ARCHITECTURE.md](./ARCHITECTURE.md) 完整架构说明和 [BACKEND_GUIDE.md](./BACKEND_GUIDE.md) 新后端开发指南。
+详见 [ARCHITECTURE.md](./.docs/ARCHITECTURE.md) 完整架构说明和 [BACKEND_GUIDE.md](./.docs/BACKEND_GUIDE.md) 新后端开发指南。
 
 ## 前置条件
 
@@ -606,7 +606,7 @@ hl heaps_demo.hl
 
 扩展层提供高层工具类，减少常见 Live2D 交互模式的样板代码。所有扩展均为**可选**——用户通过传入 `L2DCore` 引用构造扩展类即可使用。
 
-**设计原则：** 依赖注入（接收 `L2DCore`，不继承）、接口优先（后端特定差异抽象为接口）、可组合、有状态 `update(dt)`。v0.8 扩展均为纯 Haxe，零 native 改动；v0.9 新增首个 native 端扩展（motion UserData 事件桥接），需要重新编译 `live2d_capi.dll` / `live2d_hl.hdll`。完整设计说明见 [ARCHITECTURE.md → Extension Layer (v0.8+)](./ARCHITECTURE.md#extension-layer-v08)。
+**设计原则：** 依赖注入（接收 `L2DCore`，不继承）、接口优先（后端特定差异抽象为接口）、可组合、有状态 `update(dt)`。v0.8 扩展均为纯 Haxe，零 native 改动；v0.9 新增首个 native 端扩展（motion UserData 事件桥接），需要重新编译 `live2d_capi.dll` / `live2d_hl.hdll`。完整设计说明见 [ARCHITECTURE.md → Extension Layer (v0.8+)](./.docs/ARCHITECTURE.md#extension-layer-v08)。
 
 > **v0.9 破坏性变更：** `L2DHeapsObject` 和 `L2DFlixelComponent` 不再暴露 motion/expression/hit-test/行为开关 API 的便捷委托。请改用 `l2d.core.startMotion(...)`、`l2d.core.setBreathEnabled(...)` 等。详见下方[破坏性变更 (v0.9)](#破坏性变更-v09)。
 
@@ -1232,6 +1232,37 @@ v1.0 内置四项 Heaps 优化（无 API 变更，自动生效）：
 ```
 
 请确保你的项目目标平台为 Windows x64。
+
+## 日志与单元测试
+
+库默认**只输出错误**（最低级别 `Error`），不会污染宿主程序的日志：
+
+```haxe
+import live2d.cubism.L2DLog;
+
+L2DLog.level = L2DLogLevel.Info;  // 查看模型加载过程
+L2DLog.level = L2DLogLevel.Debug; // 逐帧/逐 drawable 诊断
+L2DLog.level = L2DLogLevel.None;  // 完全静默
+```
+
+规则是「消息级别**大于等于**设定级别才输出」：
+
+| `L2DLog.level` | 实际打印 |
+|---|---|
+| `Debug` | Debug + Info + Warn + Error |
+| `Info` | Info + Warn + Error |
+| `Warn` | Warn + Error |
+| `Error`（默认）| 仅 Error |
+| `None` | 不打印任何内容 |
+
+无头单元测试（不需要 GPU、不需要原生 DLL，依赖 `utest`）：
+
+```
+cd dev/test/unit
+haxe unit.hxml
+```
+
+覆盖批量元数据 ABI 自检、WAV 解码与 RMS 滑窗、`L2DModelConstants` 宏产物、日志级别策略，以及用 mock bridge + mock renderer 驱动的 `L2DCore` 批构建。该目录不随 haxelib 发布。
 
 ## 原生 DLL 构建配置（Windows）
 

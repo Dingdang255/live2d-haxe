@@ -8,7 +8,7 @@ This library provides a standalone, reusable Live2D Cubism integration for Haxe 
 
 **Current targets:** Windows x64 (cpp + hl) | **Architecture:** Multi-backend (OpenFL/Flixel/Heaps built-in, extensible to other frameworks)
 
-See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed architecture docs and [BACKEND_GUIDE.md](./BACKEND_GUIDE.md) for adding new backends.
+See [ARCHITECTURE.md](./.docs/ARCHITECTURE.md) for detailed architecture docs and [BACKEND_GUIDE.md](./.docs/BACKEND_GUIDE.md) for adding new backends.
 
 ## Demo
 
@@ -66,7 +66,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed architecture docs and [BAC
 - **Backend Interfaces** (`IL2DRenderer`, `ICubismBridge`): Contracts for rendering and native access, enabling multi-backend support.
 - **Backend Implementations**: `OpenFLRenderer` (drawTriangles, #if openfl), `HeapsRenderer` (h2d.Drawable + h3d.prim, #if heaps), `HxcppWindowsBridge` (GetProcAddress, #if cpp), `HlWindowsBridge` (@:hlNative, #if hl). Adding a new backend only requires implementing these two interfaces.
 
-See [ARCHITECTURE.md](./ARCHITECTURE.md) for full details and [BACKEND_GUIDE.md](./BACKEND_GUIDE.md) for adding new backends.
+See [ARCHITECTURE.md](./.docs/ARCHITECTURE.md) for full details and [BACKEND_GUIDE.md](./.docs/BACKEND_GUIDE.md) for adding new backends.
 
 ## Prerequisites
 
@@ -606,7 +606,7 @@ hl heaps_demo.hl
 
 The Extension Layer provides high-level utilities that reduce boilerplate for common Live2D interaction patterns. All extensions are **optional** — users adopt them by constructing classes with a `L2DCore` reference.
 
-**Design principles:** dependency injection (receive `L2DCore`, don't inherit), interface-first for backend-specific concerns, composable, stateful `update(dt)`. v0.8 extensions are pure Haxe with zero native changes; v0.9 adds the first native-side extension (motion UserData event bridge) which requires rebuilding `live2d_capi.dll` / `live2d_hl.hdll`. See [ARCHITECTURE.md → Extension Layer (v0.8+)](./ARCHITECTURE.md#extension-layer-v08) for full design notes.
+**Design principles:** dependency injection (receive `L2DCore`, don't inherit), interface-first for backend-specific concerns, composable, stateful `update(dt)`. v0.8 extensions are pure Haxe with zero native changes; v0.9 adds the first native-side extension (motion UserData event bridge) which requires rebuilding `live2d_capi.dll` / `live2d_hl.hdll`. See [ARCHITECTURE.md → Extension Layer (v0.8+)](./.docs/ARCHITECTURE.md#extension-layer-v08) for full design notes.
 
 > **v0.9 breaking change:** `L2DHeapsObject` and `L2DFlixelComponent` no longer expose convenience delegates for motion/expression/hit-test/behavior-toggle APIs. Use `l2d.core.startMotion(...)`, `l2d.core.setBreathEnabled(...)` etc. directly. See [Breaking Changes (v0.9)](#breaking-changes-v09) below.
 
@@ -1231,6 +1231,37 @@ In your `Project.xml`:
 <haxelib name="flixel" />
 <haxelib name="openfl" />
 ```
+
+## Logging and Unit Tests
+
+The library is **quiet by default** (minimum level `Error`), so it never floods the host application's log:
+
+```haxe
+import live2d.cubism.L2DLog;
+
+L2DLog.level = L2DLogLevel.Info;  // model load progress
+L2DLog.level = L2DLogLevel.Debug; // per-frame / per-drawable diagnostics
+L2DLog.level = L2DLogLevel.None;  // total silence
+```
+
+A message is emitted when its level is greater than or equal to the configured level:
+
+| `L2DLog.level` | Printed |
+|---|---|
+| `Debug` | Debug + Info + Warn + Error |
+| `Info` | Info + Warn + Error |
+| `Warn` | Warn + Error |
+| `Error` (default) | Error only |
+| `None` | nothing |
+
+Headless unit tests (no GPU, no native DLL; requires `utest`):
+
+```
+cd dev/test/unit
+haxe unit.hxml
+```
+
+They cover the batch-metadata ABI self-check, WAV decoding + RMS windowing, `L2DModelConstants` macro output, the log level policy, and `L2DCore` batch construction driven by a mocked bridge + renderer. The directory is not shipped with the haxelib.
 
 Make sure your project targets Windows x64.
 
